@@ -64,7 +64,8 @@ __attribute__((unused))
 PROTOBUF_DECODE(single_core_rvgc_rvv_rvh_memlayout_fields, memlayout)
 
 spinlock_t bss_lock = {.lock = 0};
-void __attribute__((section(".text.c_start"))) gcpt_c_start(int cpu_id, uint64_t start_address) {
+void __attribute__((section(".text.c_start"))) gcpt_c_start(int cpu_id, uint64_t start_address,
+                                                        int hart_index) {
   __attribute__((unused)) int signal = GOOD_TRAP;
   // must clear bss
   if (cpu_id == 0) {
@@ -121,7 +122,7 @@ void __attribute__((section(".text.c_start"))) gcpt_c_start(int cpu_id, uint64_t
 #endif
 
   multicore_decode_restore((uint64_t)start_address + header.cpt_offset,
-                           header.single_core_size, cpu_id, &memlayout);
+                           header.single_core_size, hart_index, &memlayout);
 
   // should not be here
   nemu_signal(SHOULD_NOT_BE_HERE);

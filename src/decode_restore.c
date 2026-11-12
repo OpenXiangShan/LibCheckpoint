@@ -272,7 +272,8 @@ void single_core_rvv_rvh_rvgc_restore(
                 (void *)memlayout->csr_reg_cpt_addr);
 
   RESTORE_CHECK(restore_mtime_cmp, MTIME_CMP, 1,
-                (void *)(uint64_t)(CLINT_MMIO + CLINT_MTIMECMP + (cpu_id * 8)),
+                (void *)(uint64_t)(CLINT_MMIO + CLINT_MTIMECMP +
+                                  (read_csr(mhartid) * 8)),
                 (void *)(memlayout->mtime_cmp_cpt_addr + (cpu_id * 8)));
 
   spinlock_lock(&globash_restore_lock);
@@ -290,7 +291,7 @@ void single_core_rvv_rvh_rvgc_restore(
   }
 
   if (should_jump_to_mepc) {
-    restore_int_vector_jump((void *)memlayout->int_reg_cpt_addr);
+    restore_int_vector_jump((void *)memlayout->int_reg_cpt_addr, cpu_id);
   } else {
     restore_int_vector_mret((void *)memlayout->int_reg_cpt_addr);
   }

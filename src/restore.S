@@ -252,6 +252,7 @@ restore_int_vector_mret:
 
   .global restore_int_vector_jump
 restore_int_vector_jump:
+  mv t0, a1
   mv sp, a0
   ld x1, (1*8)(sp)
   ld x3, (3*8)(sp)
@@ -296,8 +297,7 @@ core\n:
   .section ".restore.coreN_text","aw",@progbits
   .global jump_to_core
 jump_to_core:
-  csrr t0, mhartid     # Read mhartid into t0
-  slli t0, t0, 4       # Multiply mhartid by 4 (size of .word)
+  slli t0, t0, 4       # Dense checkpoint slot, 16 bytes per entry
   la t1, core0         # Load address of core0 into t1
   add t0, t0, t1       # Add offset to the base address
   jr t0                # Jump to the address in t0

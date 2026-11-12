@@ -34,7 +34,24 @@ read_incomplete_trap:
   .global _entry
 _entry:
   csrr a0, mhartid
-  mv t0, a0
+  mv a2, a0
+#ifdef GCPT_HART_IDS
+  la t1, gcpt_hart_ids
+  la t2, gcpt_hart_ids_end
+  li a2, 0
+1:
+  beq t1, t2, 3f
+  lwu t0, (t1)
+  beq t0, a0, 2f
+  addi t1, t1, 4
+  addi a2, a2, 1
+  j 1b
+3:
+  wfi
+  j 3b
+2:
+#endif
+  mv t0, a2
   slli t0, t0, 12
   li t1, 4096
   add t0, t0, t1
@@ -43,6 +60,16 @@ _entry:
   jal ra, get_restorer_entry_pc
   mv a1, t0
   j gcpt_c_start
+
+#ifdef GCPT_HART_IDS
+  .section ".rodata.hart_ids", "a", @progbits
+  .align 2
+gcpt_hart_ids:
+  .irp hart, GCPT_HART_IDS
+  .word \hart
+  .endr
+gcpt_hart_ids_end:
+#endif
 
   .section ".bss.stack", "aw"
   .align 2
