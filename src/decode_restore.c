@@ -275,6 +275,9 @@ void single_core_rvv_rvh_rvgc_restore(
                 (void *)(uint64_t)(CLINT_MMIO + CLINT_MTIMECMP + (cpu_id * 8)),
                 (void *)(memlayout->mtime_cmp_cpt_addr + (cpu_id * 8)));
 
+  *(volatile uint32_t *)(uint64_t)(CLINT_MMIO + cpu_id * 4) =
+    !!(((uint64_t *)memlayout->csr_reg_cpt_addr)[CSR_MIP] & MIP_MSIP);
+
   spinlock_lock(&globash_restore_lock);
   atomic_add(&global_atomic_restore_counter, 1);
   mt_printf("all cpu num %d atomic flag %d\n", all_cpu_num,
@@ -284,9 +287,9 @@ void single_core_rvv_rvh_rvgc_restore(
     spinlock_unlock(&globash_restore_lock);
     while (atomic_read(&release_restore) != 1) {}
   } else {
+    RESTORE_CHECK(restore_mtime, MTIME, 1, (void *)memlayout->mtime_cpt_addr);
     spinlock_unlock(&globash_restore_lock);
     atomic_set(&release_restore, 1);
-    RESTORE_CHECK(restore_mtime, MTIME, 1, (void *)memlayout->mtime_cpt_addr);
   }
 
   if (should_jump_to_mepc) {
