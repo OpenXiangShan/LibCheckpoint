@@ -231,13 +231,18 @@ void single_core_rvv_rvh_rvgc_restore(
     uint64_t target_pc = *((uint64_t *)memlayout->pc_cpt_addr);
     extern int is_valid_imm(int32_t imm);
     extern uint32_t generate_jal(int32_t imm, uint8_t rd);
-    extern uint32_t core0;
+    extern uint32_t core0[];
 
-    uint32_t *pc = &core0;
+    uint32_t *pc = core0;
     uint32_t offset;
     uint32_t jal_instr;
 
-    pc    += 3 * (cpu_id + 1) + cpu_id;
+    /* Enable MIE only after every GPR is restored. An interrupt at the
+     * following JAL has a complete context and returns through that JAL. */
+    pc += 5 * cpu_id + 3;
+    uint64_t saved_mstatus =
+      ((uint64_t *)memlayout->csr_reg_cpt_addr)[CSR_MSTATUS];
+    *pc++ = (saved_mstatus & MSTATUS_MIE) ? 0x30046073 : 0x00000013;
     offset = (uint32_t)((uint64_t)target_pc - (uint64_t)pc);
 
     if (!is_valid_imm(offset)) {
@@ -251,7 +256,7 @@ void single_core_rvv_rvh_rvgc_restore(
     jal_instr = generate_jal(offset, 0); // x0 is rd
     *pc       = jal_instr;
 
-    __builtin___clear_cache((char *)pc, (char *)pc + sizeof(uint32_t));
+    __builtin___clear_cache((char *)(pc - 1), (char *)(pc + 1));
   }
 
   if (rvh_could_restore) {

@@ -30,6 +30,7 @@ restore_csr_vector:
   csrw CSR_FCSR, t1
 
   mv t0, a0
+  # Keep M interrupts masked through CLINT, the barrier and GPR restoration.
   CSRS(CSRS_RESTORE)
   li a0, 1
   ret
@@ -290,14 +291,17 @@ core\n:
   ld x5, (5*8)(sp)
   ld x6, (6*8)(sp)
   ld sp, (2*8)(sp)
-  .word 0x00000013 # NOP
+  .word 0x00000013 # Patched to csrsi mstatus, MSTATUS_MIE if saved MIE was set
+  .word 0x00000013 # Patched to JAL to the saved PC
   .endm
 
   .section ".restore.coreN_text","aw",@progbits
   .global jump_to_core
 jump_to_core:
   csrr t0, mhartid     # Read mhartid into t0
-  slli t0, t0, 4       # Multiply mhartid by 4 (size of .word)
+  slli t1, t0, 2
+  add t0, t0, t1
+  slli t0, t0, 2       # Five instructions (20 bytes) per hart
   la t1, core0         # Load address of core0 into t1
   add t0, t0, t1       # Add offset to the base address
   jr t0                # Jump to the address in t0
