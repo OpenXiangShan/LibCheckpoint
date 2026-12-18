@@ -59,6 +59,9 @@
   slli t2, t2, 3; \
   add t2, t0, t2; \
   ld t1, (t2); \
+  .if addr == CSR_MSTATUS; \
+    andi t1, t1, ~MSTATUS_MIE; \
+  .endif; \
   csrw addr, t1; \
 
 

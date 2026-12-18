@@ -231,13 +231,18 @@ void single_core_rvv_rvh_rvgc_restore(
     uint64_t target_pc = *((uint64_t *)memlayout->pc_cpt_addr);
     extern int is_valid_imm(int32_t imm);
     extern uint32_t generate_jal(int32_t imm, uint8_t rd);
-    extern uint32_t core0;
+    extern uint32_t core0[];
 
-    uint32_t *pc = &core0;
+    uint32_t *pc = core0;
     uint32_t offset;
     uint32_t jal_instr;
 
-    pc    += 3 * (cpu_id + 1) + cpu_id;
+    /* Enable MIE only after every GPR is restored. An interrupt at the
+     * following JAL has a complete context and returns through that JAL. */
+    pc += 5 * cpu_id + 3;
+    uint64_t saved_mstatus =
+      ((uint64_t *)memlayout->csr_reg_cpt_addr)[CSR_MSTATUS];
+    *pc++ = (saved_mstatus & MSTATUS_MIE) ? 0x30046073 : 0x00000013;
     offset = (uint32_t)((uint64_t)target_pc - (uint64_t)pc);
 
     if (!is_valid_imm(offset)) {
@@ -251,7 +256,7 @@ void single_core_rvv_rvh_rvgc_restore(
     jal_instr = generate_jal(offset, 0); // x0 is rd
     *pc       = jal_instr;
 
-    __builtin___clear_cache((char *)pc, (char *)pc + sizeof(uint32_t));
+    __builtin___clear_cache((char *)(pc - 1), (char *)(pc + 1));
   }
 
   if (rvh_could_restore) {
@@ -275,6 +280,9 @@ void single_core_rvv_rvh_rvgc_restore(
                 (void *)(uint64_t)(CLINT_MMIO + CLINT_MTIMECMP + (cpu_id * 8)),
                 (void *)(memlayout->mtime_cmp_cpt_addr + (cpu_id * 8)));
 
+  *(volatile uint32_t *)(uint64_t)(CLINT_MMIO + cpu_id * 4) =
+    !!(((uint64_t *)memlayout->csr_reg_cpt_addr)[CSR_MIP] & MIP_MSIP);
+
   spinlock_lock(&globash_restore_lock);
   atomic_add(&global_atomic_restore_counter, 1);
   mt_printf("all cpu num %d atomic flag %d\n", all_cpu_num,
@@ -284,9 +292,9 @@ void single_core_rvv_rvh_rvgc_restore(
     spinlock_unlock(&globash_restore_lock);
     while (atomic_read(&release_restore) != 1) {}
   } else {
+    RESTORE_CHECK(restore_mtime, MTIME, 1, (void *)memlayout->mtime_cpt_addr);
     spinlock_unlock(&globash_restore_lock);
     atomic_set(&release_restore, 1);
-    RESTORE_CHECK(restore_mtime, MTIME, 1, (void *)memlayout->mtime_cpt_addr);
   }
 
   if (should_jump_to_mepc) {
