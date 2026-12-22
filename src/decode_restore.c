@@ -8,6 +8,7 @@
 #include "spinlock.h"
 #include "cpt_default_values.h"
 #include "utils.h"
+#include <stdbool.h>
 #include <stdint.h>
 
 #define NOP 0x00000013
@@ -192,6 +193,22 @@ __attribute__((unused)) static void
 void multicore_decode_restore(uint64_t cpt_base_address,
                               uint64_t single_core_size, int cpu_id,
                               single_core_rvgc_rvv_rvh_memlayout *memlayout) {
+
+  // The restore stack and M-mode jump table each have 128 entries.
+  uint64_t count_addr = cpt_base_address + memlayout->csr_reserve;
+  uint64_t count = *(uint64_t *)count_addr;
+  bool valid = count > 0 && count <= 128 && (uint64_t)cpu_id < count &&
+               *(uint64_t *)(count_addr + cpu_id * single_core_size) == count;
+  // Hart 0 also checks slots for which no hart may have started.
+  if (cpu_id == 0) {
+    for (uint64_t i = 1; valid && i < count; i++) {
+      valid = *(uint64_t *)(count_addr + i * single_core_size) == count;
+    }
+  }
+  if (!valid) {
+    nemu_signal(GCPT_INCOMPLETE);
+    return;
+  }
 
   single_core_rvgc_rvv_rvh_memlayout multi_core_mem_layout =
     get_core_memlayout(cpt_base_address, single_core_size, cpu_id, memlayout);
