@@ -41,7 +41,8 @@ INCLUDES  = $(addprefix -I, $(INC_DIR))
 CFLAGS += -fno-PIE -mcmodel=medany -O2 -MMD -Wall -Werror $(INCLUDES)
 CFLAGS += -nostdlib -fno-common -ffreestanding
 
-LDFLAGS =
+# The raw image starts at zero with the entry jump and GCPT size word.
+LDFLAGS = -no-pie -Wl,--build-id=none
 
 ifneq ($(filter clean,$(MAKECMDGOALS)),)
 else

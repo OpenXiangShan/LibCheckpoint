@@ -34,9 +34,9 @@ jobs:
     - name: Build with stop_cpu=0
       run: |
         make clean
-        ./configure --stop_cpu=0 && make -j
+        ./configure --stop-cpu=0 && make -j
     
     - name: Build with display_cpu=0
       run: |
         make clean
-        ./configure --display_cpu=0 && make -j
+        ./configure --display-cpu=0 && make -j
