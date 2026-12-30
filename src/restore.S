@@ -32,6 +32,11 @@ restore_csr_vector:
   mv t0, a0
   # Keep M interrupts masked through CLINT, the barrier and GPR restoration.
   CSRS(CSRS_RESTORE)
+  # Only access Sstc when the target retained menvcfg.STCE.
+  csrr t1, 0x30a
+  bgez t1, 1f
+  CSRS_RESTORE(stimecmp, 0x14d)
+1:
   li a0, 1
   ret
 
@@ -53,6 +58,11 @@ rvv_support_check:
 rvh_csr_restore:
   mv t0, a0
   HCSRS(CSRS_RESTORE)
+  # Only access Sstc when the target retained menvcfg.STCE.
+  csrr t1, 0x30a
+  bgez t1, 1f
+  CSRS_RESTORE(vstimecmp, 0x24d)
+1:
   li a0, 1
   ret
 
@@ -141,6 +151,8 @@ rvv_restore:
   add a1, a1, t1
   vl1re64.v v31, (a1)
 
+  CSRS_RESTORE(vcsr, 0x00f)
+  CSRS_RESTORE(vstart, 0x008)
   RESTORE_MSTATUS_STATE(MSTATUS_VS_DIRTY, t3)
 
   li a0, 1

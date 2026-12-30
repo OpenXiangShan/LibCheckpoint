@@ -51,8 +51,8 @@ static uint32_t generate_jal(int32_t imm, uint8_t rd) {
   return instr;
 }
 
-static int is_valid_imm(int32_t imm) {
-  return (imm >= -(1 << 20)) && (imm < (1 << 20));
+static int is_valid_imm(int64_t imm) {
+  return !(imm & 1) && (imm >= -(1 << 20)) && (imm < (1 << 20));
 }
 
 static void checkpoint_ext_check(uint64_t *csr_address, int *rvv_could_restore,
@@ -74,8 +74,7 @@ static void checkpoint_ext_check(uint64_t *csr_address, int *rvv_could_restore,
     *should_jump_to_mepc = 1;
   }
 
-  if ((checkpoint_misa & MISA_H) && (host_misa & MISA_H) &&
-      (checkpoint_mstatus & MSTATUS_MPV)) {
+  if ((checkpoint_misa & MISA_H) && (host_misa & MISA_H)) {
     // can restore H ext
     *rvh_could_restore = 1;
   } else {
@@ -246,12 +245,10 @@ void single_core_rvv_rvh_rvgc_restore(
   if (should_jump_to_mepc) {
     extern void test_jump_target();
     uint64_t target_pc = *((uint64_t *)memlayout->pc_cpt_addr);
-    extern int is_valid_imm(int32_t imm);
-    extern uint32_t generate_jal(int32_t imm, uint8_t rd);
     extern uint32_t core0[];
 
     uint32_t *pc = core0;
-    uint32_t offset;
+    int64_t offset;
     uint32_t jal_instr;
 
     /* Enable MIE only after every GPR is restored. An interrupt at the
@@ -260,13 +257,14 @@ void single_core_rvv_rvh_rvgc_restore(
     uint64_t saved_mstatus =
       ((uint64_t *)memlayout->csr_reg_cpt_addr)[CSR_MSTATUS];
     *pc++ = (saved_mstatus & MSTATUS_MIE) ? 0x30046073 : 0x00000013;
-    offset = (uint32_t)((uint64_t)target_pc - (uint64_t)pc);
+    offset = (int64_t)(target_pc - (uint64_t)pc);
 
     if (!is_valid_imm(offset)) {
       mt_printf("Offset is out of range for JAL instruction pc is %p jump target "
              "addr is %p\n",
              pc, target_pc);
       nemu_signal(GCPT_GET_BAD_IMM);
+      return;
     }
 
     offset    = (offset >> 1) & 0xFFFFF;
@@ -274,10 +272,6 @@ void single_core_rvv_rvh_rvgc_restore(
     *pc       = jal_instr;
 
     __builtin___clear_cache((char *)(pc - 1), (char *)(pc + 1));
-  }
-
-  if (rvh_could_restore) {
-    RESTORE_CHECK(rvh_csr_restore, H, 1, (void *)memlayout->csr_reg_cpt_addr);
   }
 
   if (rvv_could_restore) {
@@ -292,6 +286,11 @@ void single_core_rvv_rvh_rvgc_restore(
 
   RESTORE_CHECK(restore_csr_vector, CSR, 1,
                 (void *)memlayout->csr_reg_cpt_addr);
+
+  // Check Sstc in the H path only after restoring menvcfg.
+  if (rvh_could_restore) {
+    RESTORE_CHECK(rvh_csr_restore, H, 1, (void *)memlayout->csr_reg_cpt_addr);
+  }
 
   RESTORE_CHECK(restore_mtime_cmp, MTIME_CMP, 1,
                 (void *)(uint64_t)(CLINT_MMIO + CLINT_MTIMECMP + (cpu_id * 8)),

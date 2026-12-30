@@ -66,22 +66,8 @@ PROTOBUF_DECODE(single_core_rvgc_rvv_rvh_memlayout_fields, memlayout)
 spinlock_t bss_lock = {.lock = 0};
 void __attribute__((section(".text.c_start"))) gcpt_c_start(int cpu_id, uint64_t start_address) {
   __attribute__((unused)) int signal = GOOD_TRAP;
-  // must clear bss
-  if (cpu_id == 0) {
-    clear_bss();
-    mb();
-    atomic_set(&bss_lock.lock, 1);
-  } else{
-    while (atomic_read(&bss_lock.lock) == 0); 
-    mb();
-  }
-
-  mt_printf("Hello, gcpt at cpu %d start address %lx\n", cpu_id, start_address);
-
   __attribute__((__unused__)) checkpoint_header header = {0};
   __attribute__((__unused__)) single_core_rvgc_rvv_rvh_memlayout memlayout = {0};
-
-  enable_gcpt_trap();
 
 #ifdef USING_BARE_METAL_WORKLOAD
   memlayout = default_qemu_memlayout;
@@ -92,6 +78,27 @@ void __attribute__((section(".text.c_start"))) gcpt_c_start(int cpu_id, uint64_t
   memlayout = default_qemu_memlayout;
   set_checkpoint_header(&header, 0x300000, 1024 * 1024);
 #endif
+
+  // A checkpoint can contain the ready value from the firmware boot.
+  // Wait for a distinct publication when restoring that image.
+  int64_t ready = 1;
+#ifndef USING_DEFAULT_CONFIG
+  bool restoring = check_magic_number(&header, &memlayout, 0x80000000, 0xbeef);
+  if (restoring) {
+    ready = 2;
+  }
+#endif
+  if (cpu_id == 0) {
+    clear_bss();
+    mb();
+    atomic_set(&bss_lock.lock, ready);
+  } else{
+    while (atomic_read(&bss_lock.lock) != ready) {}
+    mb();
+  }
+
+  mt_printf("Hello, gcpt at cpu %d start address %lx\n", cpu_id, start_address);
+  enable_gcpt_trap();
 
 #ifdef USING_DEFAULT_CONFIG
   pb_istream_t stream =
@@ -114,8 +121,7 @@ void __attribute__((section(".text.c_start"))) gcpt_c_start(int cpu_id, uint64_t
     goto boot_payload;
   }
 #else
-#define CPT_MAGIC_BUMBER 0xbeef
-  if (!check_magic_number(&header, &memlayout, 0x80000000, CPT_MAGIC_BUMBER)) {
+  if (!restoring) {
     goto boot_payload;
   }
 #endif
